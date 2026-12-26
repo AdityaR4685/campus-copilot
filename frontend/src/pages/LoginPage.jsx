@@ -1,12 +1,44 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, GraduationCap, ArrowRight, Sparkles } from 'lucide-react';
+import {
+  ArrowRight,
+  BookOpenCheck,
+  Eye,
+  EyeOff,
+  FileSearch,
+  GraduationCap,
+  Moon,
+  Sparkles,
+  Sun,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useTheme } from '../context/ThemeContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { ConfigBanner } from '../components/ConfigBanner.jsx';
+import { Button } from '../components/ui/button.jsx';
+import { Input } from '../components/ui/input.jsx';
+
+const HIGHLIGHTS = [
+  {
+    icon: FileSearch,
+    title: 'Citation-Backed RAG Q&A',
+    description: 'Every answer cites the exact PDF title and page number from your course library.',
+  },
+  {
+    icon: BookOpenCheck,
+    title: 'Grounded Practice Quizzes',
+    description: 'Generate 5, 10, or 15 MCQs with instant grading and page-referenced explanations.',
+  },
+  {
+    icon: Sparkles,
+    title: 'Structured Study Summaries',
+    description: 'Transform dense lecture decks into clean, exportable Markdown study guides.',
+  },
+];
 
 export function LoginPage() {
   const { user, signIn } = useAuth();
+  const { resolvedScheme, toggleComfortTheme } = useTheme();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
@@ -17,8 +49,10 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  const redirectTo =
+    (location.state?.from?.pathname || '/dashboard') + (location.state?.from?.search || '');
+
   if (user) {
-    const redirectTo = location.state?.from?.pathname || '/dashboard';
     return <Navigate to={redirectTo} replace />;
   }
 
@@ -29,7 +63,7 @@ export function LoginPage() {
     try {
       await signIn({ email: email.trim(), password });
       showToast('Welcome back to Campus Copilot!', 'success');
-      navigate('/dashboard');
+      navigate(redirectTo, { replace: true });
     } catch (err) {
       setErrorMsg(err?.message || 'Unable to sign in. Check your email and password.');
     } finally {
@@ -38,100 +72,167 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen surface-canvas flex flex-col justify-center px-4 py-10">
-      <div className="mx-auto w-full max-w-md">
-        <ConfigBanner />
+    <div className="min-h-screen bg-background text-foreground grid grid-cols-1 lg:grid-cols-2 relative">
+      <div className="fixed top-4 right-4 z-20">
+        <Button
+          variant="outline"
+          size="icon-sm"
+          onClick={toggleComfortTheme}
+          aria-label={resolvedScheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+        >
+          {resolvedScheme === 'dark' ? (
+            <Sun className="h-4 w-4 text-amber-400" />
+          ) : (
+            <Moon className="h-4 w-4 text-primary" />
+          )}
+        </Button>
+      </div>
 
-        <div className="surface-card rounded-3xl p-7 sm:p-8 shadow-xl">
-          <div className="flex items-center gap-3 mb-6">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-600/20">
-              <GraduationCap className="h-6 w-6" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold tracking-tight">Sign in to Campus Copilot</h1>
-              <p className="text-xs text-muted mt-0.5 flex items-center gap-1">
-                <Sparkles className="h-3.5 w-3.5 text-indigo-500" />
-                Your grounded AI study assistant
-              </p>
-            </div>
+      {/* Supporting Product Panel (Desktop) */}
+      <aside className="hidden lg:flex flex-col justify-between p-12 border-r border-border bg-card">
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
+            <GraduationCap className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-sm font-bold tracking-tight leading-none">Campus Copilot</p>
+            <p className="text-xs text-muted-foreground mt-0.5">AI Learning Workspace</p>
+          </div>
+        </div>
+
+        <div className="max-w-md space-y-8">
+          <div className="space-y-3">
+            <h2 className="text-3xl font-bold tracking-tight leading-tight">
+              Your course notes, searchable and verified.
+            </h2>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              Upload lecture slides, syllabi, and textbooks to ask questions, generate practice exams, and build structured summaries grounded in your own materials.
+            </p>
           </div>
 
-          {errorMsg && (
-            <div
-              role="alert"
-              className="mb-5 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-500"
-            >
-              {errorMsg}
-            </div>
-          )}
+          <div className="space-y-4">
+            {HIGHLIGHTS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <div key={item.title} className="flex items-start gap-3.5">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary mt-0.5">
+                    <Icon className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold">{item.title}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
+                      {item.description}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label htmlFor="email" className="block text-sm font-medium mb-1.5">
-                Email address
-              </label>
-              <input
-                id="email"
-                name="email"
-                type="email"
-                autoComplete="username"
-                spellCheck={false}
-                enterKeyHint="next"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="alex@university.edu"
-                className="w-full rounded-xl surface-elevated px-3.5 py-2.5 text-base sm:text-sm outline-none focus:ring-2 focus:ring-indigo-500 transition"
-              />
-            </div>
+        <p className="text-xs text-muted-foreground">
+          Built with Supabase pgvector retrieval and Gemini AI.
+        </p>
+      </aside>
 
-            <div>
-              <label htmlFor="password" className="block text-sm font-medium mb-1.5">
-                Password
-              </label>
-              <div className="relative">
-                <input
-                  id="password"
-                  name="password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  enterKeyHint="done"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
-                  className="w-full rounded-xl surface-elevated px-3.5 py-2.5 pr-11 text-base sm:text-sm outline-none focus:ring-2 focus:ring-indigo-500 transition"
-                />
-                <button
-                  type="button"
-                  aria-pressed={showPassword}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-muted hover:bg-slate-500/10"
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
+      {/* Authentication Form Column */}
+      <main className="flex flex-col justify-center px-4 sm:px-8 py-12">
+        <div className="mx-auto w-full max-w-md space-y-5">
+          <ConfigBanner />
+
+          <div className="rounded-2xl border border-border bg-card p-6 sm:p-8 shadow-xs">
+            <div className="flex items-center gap-3 mb-6">
+              <div className="flex lg:hidden h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+                <GraduationCap className="h-5 w-5" />
+              </div>
+              <div>
+                <h1 className="text-xl font-bold tracking-tight">Sign in to Campus Copilot</h1>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Enter your student credentials to continue
+                </p>
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 transition shadow-md shadow-indigo-600/20 disabled:opacity-60"
-            >
-              {submitting ? 'Signing in...' : 'Sign In'}
-              {!submitting && <ArrowRight className="h-4 w-4" />}
-            </button>
-          </form>
+            {errorMsg && (
+              <div
+                role="alert"
+                className="mb-5 rounded-lg border border-red-500/35 bg-red-500/10 px-3.5 py-2.5 text-xs sm:text-sm text-red-500"
+              >
+                {errorMsg}
+              </div>
+            )}
 
-          <p className="mt-6 text-center text-sm text-muted">
-            New to Campus Copilot?{' '}
-            <Link to="/register" className="font-semibold text-indigo-500 hover:underline">
-              Create student account
-            </Link>
-          </p>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label htmlFor="email" className="block text-xs font-semibold mb-1.5">
+                  Email address
+                </label>
+                <Input
+                  id="email"
+                  name="email"
+                  type="email"
+                  autoComplete="username"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  enterKeyHint="next"
+                  required
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (errorMsg) setErrorMsg('');
+                  }}
+                  placeholder="alex@university.edu"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="password" className="block text-xs font-semibold mb-1.5">
+                  Password
+                </label>
+                <div className="relative">
+                  <Input
+                    id="password"
+                    name="password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    enterKeyHint="done"
+                    required
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (errorMsg) setErrorMsg('');
+                    }}
+                    placeholder="Enter your password"
+                    className="pr-10"
+                  />
+                  <button
+                    type="button"
+                    aria-pressed={showPassword}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <Button type="submit" disabled={submitting} className="w-full" size="lg">
+                {submitting ? 'Signing in...' : 'Sign In'}
+                {!submitting && <ArrowRight className="h-4 w-4" />}
+              </Button>
+            </form>
+
+            <p className="mt-6 pt-5 border-t border-border text-center text-xs sm:text-sm text-muted-foreground">
+              New to Campus Copilot?{' '}
+              <Link to="/register" className="font-semibold text-primary hover:underline">
+                Create student account
+              </Link>
+            </p>
+          </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

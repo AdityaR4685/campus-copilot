@@ -1,10 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { apiRequest } from '../lib/api.js';
+import { API_BASE_URL, apiRequest } from '../lib/api.js';
 import { isSupabaseClientConfigured, supabase } from '../lib/supabase.js';
+import { useTheme } from './ThemeContext.jsx';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
+  const { setTheme } = useTheme();
   const [session, setSession] = useState(null);
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
@@ -13,8 +15,7 @@ export function AuthProvider({ children }) {
 
   const checkBackendHealth = useCallback(async () => {
     try {
-      const base = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
-      const res = await fetch(`${base}/health`);
+      const res = await fetch(`${API_BASE_URL}/health`);
       const data = await res.json().catch(() => null);
       setBackendStatus(data);
     } catch {
@@ -27,11 +28,20 @@ export function AuthProvider({ children }) {
     try {
       const data = await apiRequest('/auth/me');
       setProfile(data.user);
+      // Apply saved DB theme preference if the browser has no explicit local override
+      try {
+        const hasLocalOverride = localStorage.getItem('color-scheme') !== null;
+        if (!hasLocalOverride && data.user?.preferredTheme && data.user.preferredTheme !== 'system') {
+          setTheme(data.user.preferredTheme);
+        }
+      } catch {
+        // Ignore storage access failures
+      }
       return data.user;
     } catch {
       return null;
     }
-  }, []);
+  }, [setTheme]);
 
   useEffect(() => {
     checkBackendHealth();
@@ -43,23 +53,29 @@ export function AuthProvider({ children }) {
 
     let mounted = true;
 
-    supabase.auth.getSession().then(({ data }) => {
-      if (!mounted) return;
-      const activeSession = data?.session || null;
-      setSession(activeSession);
-      setUser(activeSession?.user || null);
-      if (activeSession?.user) {
-        refreshProfile().finally(() => {
-          if (mounted) setLoading(false);
-        });
-      } else {
-        setLoading(false);
-      }
-    });
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!mounted) return;
+        const activeSession = data?.session || null;
+        setSession(activeSession);
+        setUser(activeSession?.user || null);
+        if (activeSession?.user) {
+          refreshProfile().finally(() => {
+            if (mounted) setLoading(false);
+          });
+        } else {
+          setLoading(false);
+        }
+      })
+      .catch(() => {
+        if (mounted) setLoading(false);
+      });
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (event === 'INITIAL_SESSION') return;
       setSession(nextSession);
       setUser(nextSession?.user || null);
       if (nextSession?.user) {

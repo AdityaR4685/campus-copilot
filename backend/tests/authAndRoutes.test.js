@@ -52,7 +52,10 @@ test('protected endpoints reject unauthenticated requests with 401', async () =>
     ['GET', '/api/conversations'],
     ['POST', '/api/chat'],
     ['POST', '/api/quizzes/generate'],
+    ['GET', '/api/summaries'],
     ['POST', '/api/summaries/generate'],
+    ['GET', '/api/summaries/00000000-0000-4000-8000-000000000001'],
+    ['DELETE', '/api/summaries/00000000-0000-4000-8000-000000000001'],
   ];
 
   try {

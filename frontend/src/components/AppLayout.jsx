@@ -1,7 +1,9 @@
-import { useState } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BookOpenCheck,
+  ChevronLeft,
+  ChevronRight,
   FileText,
   GraduationCap,
   History,
@@ -10,6 +12,7 @@ import {
   Menu,
   MessageSquareText,
   Moon,
+  Plus,
   Settings,
   Sparkles,
   Sun,
@@ -17,27 +20,86 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
+import { useToast } from '../context/ToastContext.jsx';
 import { ConfigBanner } from './ConfigBanner.jsx';
+import { Button } from './ui/button.jsx';
+import { cn } from '@/lib/utils.js';
 
-const NAV_ITEMS = [
-  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { to: '/chat', label: 'AI Chat', icon: MessageSquareText },
-  { to: '/documents', label: 'My Documents', icon: FileText },
-  { to: '/quizzes', label: 'Quiz Generator', icon: BookOpenCheck },
-  { to: '/summaries', label: 'Summaries', icon: Sparkles },
-  { to: '/history', label: 'Chat History', icon: History },
-  { to: '/settings', label: 'Profile / Settings', icon: Settings },
+const NAV_GROUPS = [
+  {
+    label: 'Workspace',
+    items: [
+      {
+        to: '/dashboard',
+        label: 'Dashboard',
+        subtitle: 'Overview & learning metrics',
+        icon: LayoutDashboard,
+      },
+      {
+        to: '/chat',
+        label: 'AI Chat',
+        subtitle: 'Citation-backed study assistant',
+        icon: MessageSquareText,
+      },
+      {
+        to: '/documents',
+        label: 'Documents',
+        subtitle: 'Manage & index study PDFs',
+        icon: FileText,
+      },
+    ],
+  },
+  {
+    label: 'Study Tools',
+    items: [
+      {
+        to: '/quizzes',
+        label: 'Quiz Generator',
+        subtitle: 'Practice MCQs & answer review',
+        icon: BookOpenCheck,
+      },
+      {
+        to: '/summaries',
+        label: 'Summaries',
+        subtitle: 'Structured Markdown study guides',
+        icon: Sparkles,
+      },
+      {
+        to: '/history',
+        label: 'Chat History',
+        subtitle: 'Conversations & quiz archive',
+        icon: History,
+      },
+    ],
+  },
+  {
+    label: 'Account',
+    items: [
+      {
+        to: '/settings',
+        label: 'Settings',
+        subtitle: 'Profile, theme & diagnostics',
+        icon: Settings,
+      },
+    ],
+  },
 ];
+
+const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 
 export function AppLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const { user, profile, signOut } = useAuth();
   const { resolvedScheme, toggleComfortTheme } = useTheme();
+  const { showToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
 
   const currentNav =
-    NAV_ITEMS.find((item) => location.pathname.startsWith(item.to)) || NAV_ITEMS[0];
+    ALL_NAV_ITEMS.find((item) => location.pathname.startsWith(item.to)) || ALL_NAV_ITEMS[0];
+
+  const isChatRoute = location.pathname.startsWith('/chat');
 
   const displayName =
     profile?.fullName ||
@@ -45,72 +107,144 @@ export function AppLayout() {
     user?.email?.split('@')[0] ||
     'Student';
 
+  const initials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0])
+    .join('')
+    .toUpperCase() || 'ST';
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setMobileOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileOpen]);
+
   const handleLogout = async () => {
     await signOut();
+    showToast('Signed out of Campus Copilot.', 'info');
     navigate('/login');
   };
 
-  const renderNavLinks = (onSelect) => (
-    <nav aria-label="Primary navigation" className="flex-1 space-y-1 px-3 py-4">
-      {NAV_ITEMS.map((item) => {
-        const Icon = item.icon;
-        return (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            onClick={onSelect}
-            className={({ isActive }) =>
-              `flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all ${
-                isActive
-                  ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25'
-                  : 'text-muted hover:bg-slate-500/10 hover:text-[var(--text-primary)]'
-              }`
-            }
-          >
-            <Icon className="h-[18px] w-[18px] shrink-0" />
-            <span>{item.label}</span>
-          </NavLink>
-        );
-      })}
+  const renderNavGroups = (collapsed, onSelect) => (
+    <nav aria-label="Primary navigation" className="flex-1 overflow-y-auto px-2.5 py-4 space-y-5">
+      {NAV_GROUPS.map((group) => (
+        <div key={group.label} className="space-y-1">
+          {!collapsed && (
+            <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
+              {group.label}
+            </p>
+          )}
+          {group.items.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                onClick={onSelect}
+                title={collapsed ? item.label : undefined}
+                className={({ isActive }) =>
+                  cn(
+                    'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                    collapsed && 'justify-center px-2',
+                    isActive
+                      ? 'bg-primary text-primary-foreground shadow-xs'
+                      : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+                  )
+                }
+              >
+                <Icon className="h-[17px] w-[17px] shrink-0" />
+                {!collapsed && <span className="truncate">{item.label}</span>}
+              </NavLink>
+            );
+          })}
+        </div>
+      ))}
     </nav>
   );
 
+  const renderUserFooter = (collapsed) => (
+    <div className="p-2.5 border-t border-border space-y-1.5">
+      <Link
+        to="/settings"
+        title={collapsed ? `${displayName} (${user?.email || ''})` : undefined}
+        className={cn(
+          'flex items-center gap-2.5 rounded-lg px-2.5 py-2 hover:bg-secondary transition-colors',
+          collapsed && 'justify-center px-1.5'
+        )}
+      >
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/12 text-primary text-xs font-bold">
+          {initials}
+        </div>
+        {!collapsed && (
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-semibold text-foreground">{displayName}</p>
+            <p className="truncate text-[11px] text-muted-foreground">{user?.email}</p>
+          </div>
+        )}
+      </Link>
+
+      <button
+        type="button"
+        onClick={handleLogout}
+        title={collapsed ? 'Sign out' : undefined}
+        className={cn(
+          'w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-red-500/10 hover:text-red-500 transition-colors cursor-pointer',
+          collapsed && 'justify-center px-2'
+        )}
+      >
+        <LogOut className="h-4 w-4 shrink-0" />
+        {!collapsed && <span>Sign Out</span>}
+      </button>
+    </div>
+  );
+
   return (
-    <div className="min-h-screen surface-canvas flex">
+    <div className="min-h-screen bg-background text-foreground flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 surface-card border-r border-t-0 border-b-0 border-l-0 z-30">
-        <div className="flex items-center gap-3 px-5 py-5 border-b border-subtle">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-sm">
-            <GraduationCap className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-sm font-bold tracking-tight leading-none">Campus Copilot</p>
-            <p className="text-[11px] text-muted mt-1">RAG Study Workspace</p>
-          </div>
-        </div>
-
-        {renderNavLinks(undefined)}
-
-        <div className="p-3 border-t border-subtle space-y-2">
-          <div className="flex items-center gap-3 rounded-xl px-3 py-2.5 surface-elevated">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-600/15 text-indigo-500 text-xs font-bold uppercase">
-              {displayName.slice(0, 2)}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold">{displayName}</p>
-              <p className="truncate text-[11px] text-muted">{user?.email}</p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-muted hover:bg-red-500/10 hover:text-red-500 transition"
+      <aside
+        className={cn(
+          'hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 bg-card border-r border-border z-30 transition-[width] duration-200',
+          sidebarCollapsed ? 'lg:w-[68px]' : 'lg:w-64'
+        )}
+      >
+        <div
+          className={cn(
+            'flex items-center h-14 px-3.5 border-b border-border',
+            sidebarCollapsed ? 'justify-center' : 'justify-between'
+          )}
+        >
+          <Link
+            to="/dashboard"
+            className="flex items-center gap-2.5 min-w-0"
+            title="Campus Copilot"
           >
-            <LogOut className="h-4 w-4" />
-            Sign Out
-          </button>
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
+              <GraduationCap className="h-4 w-4" />
+            </div>
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <p className="text-sm font-bold tracking-tight leading-none truncate">
+                  Campus Copilot
+                </p>
+                <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
+                  AI Learning Workspace
+                </p>
+              </div>
+            )}
+          </Link>
         </div>
+
+        {renderNavGroups(sidebarCollapsed, undefined)}
+        {renderUserFooter(sidebarCollapsed)}
       </aside>
 
       {/* Mobile Drawer Backdrop */}
@@ -124,62 +258,87 @@ export function AppLayout() {
 
       {/* Mobile Sidebar Drawer */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-72 surface-card transform transition-transform duration-200 ease-out lg:hidden flex flex-col ${
-          mobileOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        id="mobile-nav-drawer"
+        aria-hidden={!mobileOpen}
+        inert={!mobileOpen ? '' : undefined}
+        className={cn(
+          'fixed inset-y-0 left-0 z-50 w-72 bg-card border-r border-border transform transition-transform duration-200 ease-out lg:hidden flex flex-col shadow-xl',
+          mobileOpen ? 'translate-x-0' : '-translate-x-full pointer-events-none'
+        )}
       >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-subtle">
+        <div className="flex items-center justify-between h-14 px-4 border-b border-border">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-600 text-white">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
               <GraduationCap className="h-4 w-4" />
             </div>
-            <span className="font-bold text-sm">Campus Copilot</span>
+            <div>
+              <span className="font-bold text-sm block leading-none">Campus Copilot</span>
+              <span className="text-[11px] text-muted-foreground">AI Learning Workspace</span>
+            </div>
           </div>
           <button
             type="button"
             onClick={() => setMobileOpen(false)}
             aria-label="Close navigation menu"
-            className="rounded-lg p-1.5 text-muted hover:bg-slate-500/10"
+            className="rounded-lg p-1.5 text-muted-foreground hover:bg-secondary cursor-pointer"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        {renderNavLinks(() => setMobileOpen(false))}
-
-        <div className="p-3 border-t border-subtle">
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium text-red-500 hover:bg-red-500/10 transition"
-          >
-            <LogOut className="h-4 w-4" />
-            Sign Out
-          </button>
-        </div>
+        {renderNavGroups(false, () => setMobileOpen(false))}
+        {renderUserFooter(false)}
       </aside>
 
       {/* Main Content Shell */}
-      <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
-        <header className="sticky top-0 z-20 surface-card border-b border-t-0 border-l-0 border-r-0 backdrop-blur-md">
-          <div className="flex items-center justify-between px-4 sm:px-6 h-16">
-            <div className="flex items-center gap-3">
+      <div
+        className={cn(
+          'flex-1 flex flex-col min-w-0 transition-[padding] duration-200',
+          sidebarCollapsed ? 'lg:pl-[68px]' : 'lg:pl-64'
+        )}
+      >
+        <header className="sticky top-0 z-20 h-14 bg-card/90 backdrop-blur-md border-b border-border">
+          <div className="flex items-center justify-between h-full px-4 sm:px-6">
+            <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
                 aria-label="Open navigation menu"
-                className="lg:hidden rounded-xl p-2 surface-elevated hover:opacity-90"
+                aria-expanded={mobileOpen}
+                aria-controls="mobile-nav-drawer"
+                className="lg:hidden rounded-lg p-1.5 border border-border bg-secondary/70 text-foreground hover:bg-secondary cursor-pointer"
               >
-                <Menu className="h-5 w-5" />
+                <Menu className="h-4 w-4" />
               </button>
-              <h1 className="text-base sm:text-lg font-bold tracking-tight">
-                {currentNav.label}
-              </h1>
-            </div>
 
-            <div className="flex items-center gap-2.5">
               <button
                 type="button"
+                onClick={() => setSidebarCollapsed((v) => !v)}
+                aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                className="hidden lg:inline-flex rounded-lg p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
+              >
+                {sidebarCollapsed ? (
+                  <ChevronRight className="h-4 w-4" />
+                ) : (
+                  <ChevronLeft className="h-4 w-4" />
+                )}
+              </button>
+
+              <div className="min-w-0 flex items-baseline gap-2.5">
+                <h1 className="text-sm sm:text-base font-semibold tracking-tight truncate">
+                  {currentNav.label}
+                </h1>
+                <span className="hidden md:inline text-xs text-muted-foreground truncate">
+                  {currentNav.subtitle}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="icon-sm"
                 onClick={toggleComfortTheme}
                 aria-label={
                   resolvedScheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'
@@ -187,27 +346,43 @@ export function AppLayout() {
                 title={
                   resolvedScheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'
                 }
-                className="inline-flex items-center justify-center rounded-xl p-2 surface-elevated hover:opacity-90 transition"
               >
                 {resolvedScheme === 'dark' ? (
                   <Sun className="h-4 w-4 text-amber-400" />
                 ) : (
-                  <Moon className="h-4 w-4 text-indigo-500" />
+                  <Moon className="h-4 w-4 text-primary" />
                 )}
-              </button>
+              </Button>
 
-              <NavLink
+              {!isChatRoute && (
+                <Link
+                  to="/chat"
+                  className="hidden sm:inline-flex items-center gap-1.5 h-8 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground hover:bg-secondary transition-colors"
+                >
+                  <MessageSquareText className="h-3.5 w-3.5 text-primary" />
+                  New Chat
+                </Link>
+              )}
+
+              <Link
                 to="/documents"
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-500 transition shadow-sm"
+                className="hidden sm:inline-flex items-center gap-1.5 h-8 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground shadow-xs hover:opacity-92 transition"
               >
-                <FileText className="h-3.5 w-3.5" />
+                <Plus className="h-3.5 w-3.5" />
                 Upload PDF
-              </NavLink>
+              </Link>
             </div>
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main
+          className={cn(
+            'flex-1 w-full mx-auto',
+            isChatRoute
+              ? 'p-2 sm:p-3 lg:p-4 max-w-[1600px]'
+              : 'p-4 sm:p-6 lg:p-8 max-w-7xl'
+          )}
+        >
           <ConfigBanner />
           <Outlet />
         </main>

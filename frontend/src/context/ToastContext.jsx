@@ -36,12 +36,12 @@ export function ToastProvider({ children }) {
             <div
               key={toast.id}
               role="status"
-              className={`pointer-events-auto flex items-start gap-3 rounded-xl px-4 py-3 shadow-lg border text-sm transition-all surface-card ${
+              className={`pointer-events-auto flex items-start gap-3 rounded-xl border bg-card px-4 py-3 shadow-lg text-sm transition-all ${
                 isError
-                  ? 'border-red-500/40 bg-red-500/10'
+                  ? 'border-red-500/40'
                   : isSuccess
-                  ? 'border-emerald-500/40 bg-emerald-500/10'
-                  : 'border-indigo-500/30'
+                  ? 'border-emerald-500/40'
+                  : 'border-border'
               }`}
             >
               {isError ? (
@@ -49,16 +49,18 @@ export function ToastProvider({ children }) {
               ) : isSuccess ? (
                 <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
               ) : (
-                <Info className="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                <Info className="w-4 h-4 text-primary shrink-0 mt-0.5" />
               )}
-              <p className="flex-1 leading-snug">{toast.message}</p>
+              <p className="flex-1 text-xs sm:text-sm leading-snug text-foreground">
+                {toast.message}
+              </p>
               <button
                 type="button"
                 onClick={() => dismissToast(toast.id)}
                 aria-label="Dismiss notification"
-                className="text-muted hover:opacity-80 p-0.5 rounded"
+                className="text-muted-foreground hover:text-foreground p-0.5 rounded cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
           );

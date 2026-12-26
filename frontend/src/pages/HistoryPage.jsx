@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   Award,
   BookOpenCheck,
+  Clock,
   MessageSquareText,
+  RefreshCw,
   Search,
   Trash2,
 } from 'lucide-react';
@@ -12,6 +14,40 @@ import { apiRequest } from '../lib/api.js';
 import { useToast } from '../context/ToastContext.jsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.jsx';
 import { SkeletonList } from '../components/Skeleton.jsx';
+import { Badge } from '../components/ui/badge.jsx';
+import { Button } from '../components/ui/button.jsx';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card.jsx';
+import { Input } from '../components/ui/input.jsx';
+import { Progress } from '../components/ui/progress.jsx';
+
+function groupByDate(conversations) {
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfYesterday = startOfToday - 86400000;
+  const startOfWeek = startOfToday - 7 * 86400000;
+
+  const groups = {
+    Today: [],
+    Yesterday: [],
+    'Previous 7 Days': [],
+    Older: [],
+  };
+
+  for (const conv of conversations) {
+    const ts = new Date(conv.updatedAt || conv.createdAt || Date.now()).getTime();
+    if (ts >= startOfToday) {
+      groups.Today.push(conv);
+    } else if (ts >= startOfYesterday) {
+      groups.Yesterday.push(conv);
+    } else if (ts >= startOfWeek) {
+      groups['Previous 7 Days'].push(conv);
+    } else {
+      groups.Older.push(conv);
+    }
+  }
+
+  return Object.entries(groups).filter(([, items]) => items.length > 0);
+}
 
 export function HistoryPage() {
   const { showToast } = useToast();
@@ -20,11 +56,13 @@ export function HistoryPage() {
   const [stats, setStats] = useState(null);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
   const loadHistory = useCallback(async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const [convRes, quizRes, dashRes] = await Promise.all([
         apiRequest('/conversations'),
@@ -35,7 +73,9 @@ export function HistoryPage() {
       setAttempts(quizRes.attempts || []);
       setStats(dashRes.stats || null);
     } catch (err) {
-      showToast(err?.message || 'Failed to load study history.', 'error');
+      const msg = err?.message || 'Failed to load study history.';
+      setLoadError(msg);
+      showToast(msg, 'error');
     } finally {
       setLoading(false);
     }
@@ -45,15 +85,21 @@ export function HistoryPage() {
     loadHistory();
   }, [loadHistory]);
 
-  const filteredConversations = conversations.filter((c) => {
+  const filteredConversations = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      c.title.toLowerCase().includes(q) ||
-      (c.lastMessagePreview || '').toLowerCase().includes(q) ||
-      (c.document?.title || '').toLowerCase().includes(q)
+    if (!q) return conversations;
+    return conversations.filter(
+      (c) =>
+        (c.title || '').toLowerCase().includes(q) ||
+        (c.lastMessagePreview || '').toLowerCase().includes(q) ||
+        (c.document?.title || '').toLowerCase().includes(q)
     );
-  });
+  }, [conversations, query]);
+
+  const groupedConversations = useMemo(
+    () => groupByDate(filteredConversations),
+    [filteredConversations]
+  );
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
@@ -72,154 +118,227 @@ export function HistoryPage() {
 
   return (
     <div className="space-y-6">
-      {/* Learning Statistics Summary */}
+      {loadError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-500/35 bg-red-500/10 px-4 py-3 text-sm text-red-500 flex items-center justify-between gap-3"
+        >
+          <span>{loadError}</span>
+          <Button variant="outline" size="xs" onClick={loadHistory}>
+            <RefreshCw className="h-3.5 w-3.5" />
+            Retry
+          </Button>
+        </div>
+      )}
+
+      {/* Summary KPI Row */}
       <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="surface-card rounded-2xl p-5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted">
-            Total Study Chats
+        <Card className="p-5">
+          <p className="text-xs font-medium text-muted-foreground">Total Study Chats</p>
+          <p className="mt-2 text-2xl sm:text-3xl font-bold tabular-nums">
+            {stats?.totalConversations ?? 0}
           </p>
-          <p className="mt-2 text-3xl font-bold">{stats?.totalConversations ?? 0}</p>
-          <p className="mt-1 text-xs text-muted">Saved conversation threads</p>
-        </div>
-        <div className="surface-card rounded-2xl p-5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted">
-            Quizzes Completed
+          <p className="mt-1 text-xs text-muted-foreground">Saved conversation threads</p>
+        </Card>
+        <Card className="p-5">
+          <p className="text-xs font-medium text-muted-foreground">Quizzes Completed</p>
+          <p className="mt-2 text-2xl sm:text-3xl font-bold tabular-nums">
+            {stats?.quizzesAttempted ?? 0}
           </p>
-          <p className="mt-2 text-3xl font-bold">{stats?.quizzesAttempted ?? 0}</p>
-          <p className="mt-1 text-xs text-muted">Graded MCQ attempts</p>
-        </div>
-        <div className="surface-card rounded-2xl p-5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted">
-            Overall Accuracy
-          </p>
-          <p className="mt-2 text-3xl font-bold">
+          <p className="mt-1 text-xs text-muted-foreground">Graded MCQ attempts</p>
+        </Card>
+        <Card className="p-5">
+          <p className="text-xs font-medium text-muted-foreground">Overall Accuracy</p>
+          <p className="mt-2 text-2xl sm:text-3xl font-bold tabular-nums">
             {stats?.averageScore !== null && stats?.averageScore !== undefined
               ? `${stats.averageScore}%`
               : '—'}
           </p>
-          <p className="mt-1 text-xs text-muted">Mean score across all attempts</p>
-        </div>
+          <p className="mt-1 text-xs text-muted-foreground">Mean score across all attempts</p>
+        </Card>
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Conversation Archive */}
-        <section className="lg:col-span-7 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-base font-bold">Past Conversations</h2>
-            <search className="relative w-full sm:w-64">
-              <Search className="h-4 w-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
+        {/* Date-Grouped Conversation Archive */}
+        <Card className="lg:col-span-7">
+          <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border">
+            <div>
+              <CardTitle>Past Conversations</CardTitle>
+              <CardDescription className="mt-1">
+                Search and resume any previous study discussion
+              </CardDescription>
+            </div>
+            <search className="relative w-full sm:w-60">
+              <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Input
                 type="search"
                 aria-label="Search chat history"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search chats..."
-                className="w-full rounded-xl surface-elevated pl-9 pr-3 py-2 text-xs outline-none focus:ring-2 focus:ring-indigo-500"
+                className="h-8 pl-8 text-xs"
               />
             </search>
-          </div>
+          </CardHeader>
 
-          {loading ? (
-            <SkeletonList rows={4} />
-          ) : filteredConversations.length === 0 ? (
-            <div className="surface-card rounded-2xl p-8 text-center text-sm text-muted">
-              No matching conversations found.
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {filteredConversations.map((conv) => (
-                <div
-                  key={conv.id}
-                  className="surface-card rounded-2xl p-4 flex items-center justify-between gap-3"
+          <CardContent className="pt-5">
+            {loading ? (
+              <SkeletonList rows={4} />
+            ) : conversations.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border p-8 text-center">
+                <MessageSquareText className="mx-auto h-8 w-8 text-muted-foreground/50 mb-2" />
+                <p className="text-sm font-semibold">No study conversations yet</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Ask questions about your PDFs in AI Chat to build your study archive.
+                </p>
+                <Link
+                  to="/chat"
+                  className="mt-4 inline-flex items-center gap-1.5 h-8 rounded-lg bg-primary px-4 text-xs font-medium text-primary-foreground hover:opacity-92 transition"
                 >
-                  <div className="min-w-0 flex-1">
+                  Start AI Chat
+                </Link>
+              </div>
+            ) : groupedConversations.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground space-y-3">
+                <p>No conversations match &ldquo;{query}&rdquo;.</p>
+                <Button variant="outline" size="xs" onClick={() => setQuery('')}>
+                  Clear search
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-6">
+                {groupedConversations.map(([groupLabel, items]) => (
+                  <div key={groupLabel} className="space-y-2.5">
                     <div className="flex items-center gap-2">
-                      <MessageSquareText className="h-4 w-4 text-indigo-500 shrink-0" />
-                      <h3 className="text-sm font-bold truncate">{conv.title}</h3>
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        {groupLabel}
+                      </span>
+                      <div className="h-px flex-1 bg-border" />
                     </div>
-                    {conv.lastMessagePreview && (
-                      <p className="text-xs text-muted mt-1 line-clamp-1">
-                        {conv.lastMessagePreview}
-                      </p>
-                    )}
-                    <p className="text-[11px] text-muted mt-1.5">
-                      {conv.document?.title || 'All Documents'} • {conv.messageCount} messages •{' '}
-                      {new Date(conv.updatedAt).toLocaleString()}
-                    </p>
-                  </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <Link
-                      to={`/chat?conversation=${conv.id}`}
-                      className="inline-flex items-center gap-1 rounded-xl bg-indigo-600/10 text-indigo-500 px-3 py-1.5 text-xs font-semibold hover:bg-indigo-600/20"
-                    >
-                      Open
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteTarget(conv)}
-                      aria-label={`Delete ${conv.title}`}
-                      className="rounded-xl p-1.5 text-muted hover:text-red-500 hover:bg-red-500/10"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    <div className="space-y-2">
+                      {items.map((conv) => (
+                        <div
+                          key={conv.id}
+                          className="rounded-xl border border-border bg-secondary/20 p-3.5 flex items-start sm:items-center justify-between gap-3 hover:border-primary/35 transition-colors"
+                        >
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex items-center gap-2">
+                              <MessageSquareText className="h-3.5 w-3.5 text-primary shrink-0" />
+                              <h3 className="text-sm font-semibold truncate">{conv.title}</h3>
+                            </div>
+                            {conv.lastMessagePreview && (
+                              <p className="text-xs text-muted-foreground line-clamp-1">
+                                {conv.lastMessagePreview}
+                              </p>
+                            )}
+                            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                              <Badge variant="secondary">
+                                {conv.document?.title || 'All Documents'}
+                              </Badge>
+                              <span className="text-[11px] text-muted-foreground tabular-nums">
+                                {conv.messageCount} messages
+                              </span>
+                              <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground tabular-nums">
+                                <Clock className="h-3 w-3" />
+                                {new Date(conv.updatedAt).toLocaleString(undefined, {
+                                  month: 'short',
+                                  day: 'numeric',
+                                  hour: 'numeric',
+                                  minute: '2-digit',
+                                })}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <Link
+                              to={`/chat?conversation=${conv.id}`}
+                              className="inline-flex items-center gap-1 h-7 rounded-md bg-primary/10 text-primary px-2.5 text-xs font-medium hover:bg-primary/18 transition-colors"
+                            >
+                              Open
+                              <ArrowRight className="h-3 w-3" />
+                            </Link>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              onClick={() => setDeleteTarget(conv)}
+                              aria-label={`Delete ${conv.title}`}
+                              className="text-muted-foreground hover:text-red-500 hover:bg-red-500/10"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Quiz Attempts & Score Breakdown */}
+        <Card className="lg:col-span-5 self-start">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-4 border-b border-border">
+            <div>
+              <CardTitle>Quiz Attempts</CardTitle>
+              <CardDescription className="mt-1">Click any attempt to review answers</CardDescription>
             </div>
-          )}
-        </section>
-
-        {/* Quiz Performance Breakdown */}
-        <section className="lg:col-span-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold">Quiz Performance</h2>
-            <Link to="/quizzes" className="text-xs font-semibold text-indigo-500 hover:underline">
-              Open Quiz Generator
+            <Link to="/quizzes" className="text-xs font-medium text-primary hover:underline">
+              Quiz Generator
             </Link>
-          </div>
+          </CardHeader>
 
-          {loading ? (
-            <SkeletonList rows={3} />
-          ) : attempts.length === 0 ? (
-            <div className="surface-card rounded-2xl p-8 text-center text-sm text-muted">
-              <Award className="mx-auto h-8 w-8 text-muted opacity-60 mb-2" />
-              No quiz attempts recorded yet.
-            </div>
-          ) : (
-            <div className="surface-card rounded-2xl p-4 space-y-4">
-              {attempts.slice(0, 10).map((attempt) => {
-                const pct = Number(attempt.percentage) || 0;
-                return (
-                  <div key={attempt.id} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs gap-2">
-                      <span className="font-semibold truncate flex items-center gap-1.5">
-                        <BookOpenCheck className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
-                        {attempt.quizzes?.title || 'Quiz'}
-                      </span>
-                      <span className="font-bold shrink-0">
-                        {attempt.score}/{attempt.total_questions} ({pct}%)
-                      </span>
-                    </div>
-                    <div className="h-2 rounded-full surface-elevated overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${
-                          pct >= 75
-                            ? 'bg-emerald-500'
-                            : pct >= 50
-                            ? 'bg-amber-500'
-                            : 'bg-red-500'
-                        }`}
-                        style={{ width: `${Math.min(100, Math.max(4, pct))}%` }}
+          <CardContent className="pt-5">
+            {loading ? (
+              <SkeletonList rows={3} />
+            ) : attempts.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border p-8 text-center text-xs text-muted-foreground">
+                <Award className="mx-auto h-8 w-8 text-muted-foreground/50 mb-2" />
+                No quiz attempts recorded yet.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {attempts.slice(0, 10).map((attempt) => {
+                  const pct = Math.round(Number(attempt.percentage) || 0);
+                  const barColor =
+                    pct >= 75
+                      ? 'bg-emerald-500'
+                      : pct >= 50
+                      ? 'bg-amber-500'
+                      : 'bg-red-500';
+                  return (
+                    <Link
+                      key={attempt.id}
+                      to={`/quizzes?quiz=${attempt.quiz_id}&attempt=${attempt.id}`}
+                      className="block rounded-xl border border-border bg-secondary/20 p-3 hover:border-primary/40 transition-colors space-y-2"
+                    >
+                      <div className="flex items-center justify-between text-xs gap-2">
+                        <span className="font-semibold truncate flex items-center gap-1.5">
+                          <BookOpenCheck className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+                          {attempt.quizzes?.title || 'Quiz'}
+                        </span>
+                        <span className="font-bold shrink-0 tabular-nums">
+                          {attempt.score}/{attempt.total_questions} ({pct}%)
+                        </span>
+                      </div>
+                      <Progress
+                        value={Math.max(4, pct)}
+                        indicatorClassName={barColor}
+                        className="h-1.5"
                       />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
+                      <p className="text-[11px] text-muted-foreground tabular-nums">
+                        {new Date(attempt.completed_at).toLocaleDateString()} • Click to review explanations
+                      </p>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </CardContent>
+        </Card>
       </div>
 
       <ConfirmDialog

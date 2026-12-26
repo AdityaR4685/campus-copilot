@@ -57,6 +57,82 @@ export async function apiRequest(path, options = {}) {
 }
 
 /**
+ * Uploads FormData via XMLHttpRequest to provide real upload progress percentages.
+ */
+export async function uploadFormWithProgress({ path, formData, onProgress, signal }) {
+  const token = await getAccessToken();
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${API_BASE_URL}${path}`);
+
+    if (token) {
+      xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    }
+
+    const handleAbort = () => {
+      xhr.abort();
+      const err = new Error('Upload cancelled.');
+      err.name = 'AbortError';
+      reject(err);
+    };
+
+    if (signal) {
+      if (signal.aborted) {
+        handleAbort();
+        return;
+      }
+      signal.addEventListener('abort', handleAbort, { once: true });
+    }
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && onProgress) {
+        const percent = Math.min(100, Math.round((event.loaded / event.total) * 100));
+        onProgress(percent);
+      }
+    };
+
+    xhr.onload = () => {
+      if (signal) signal.removeEventListener('abort', handleAbort);
+      let data = null;
+      try {
+        data = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      } catch {
+        data = null;
+      }
+
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(data);
+        return;
+      }
+
+      const errPayload = data?.error || {};
+      reject(
+        new ApiError(
+          errPayload.message || `Upload failed with status ${xhr.status}`,
+          xhr.status,
+          errPayload.code || 'UPLOAD_ERROR',
+          errPayload.details
+        )
+      );
+    };
+
+    xhr.onerror = () => {
+      if (signal) signal.removeEventListener('abort', handleAbort);
+      reject(
+        new ApiError(
+          'Network error while uploading PDF. Please check your connection and backend server.',
+          0,
+          'NETWORK_ERROR'
+        )
+      );
+    };
+
+    xhr.send(formData);
+  });
+}
+
+/**
  * Streams Server-Sent Events (SSE) from POST /api/chat/stream.
  */
 export async function streamChatRequest({
