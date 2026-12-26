@@ -3,7 +3,7 @@ import { env, getConfigStatus } from './config/env.js';
 
 const app = createApp();
 
-app.listen(env.port, () => {
+app.listen(env.port, '0.0.0.0', () => {
   const status = getConfigStatus();
   console.log(`Campus Copilot API listening on port ${env.port} (${env.nodeEnv})`);
   if (!status.ready) {
